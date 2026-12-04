@@ -9,7 +9,7 @@ __global__ void max_kernel(const float* input, float* result, int N) {
     int gid = blockIdx.x * blockDim.x + tid;
 
     float max = -FLT_MAX;
-    if (blockDim.x == 1) { // do in-register reduction
+    if (gridDim.x == 1) { // do in-register reduction for the single-block case
         for (int s = tid; s < N; s += BLOCK_SIZE) {
             max = fmaxf(max, input[s]);
         }
