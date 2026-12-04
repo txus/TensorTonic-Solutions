@@ -37,7 +37,7 @@ extern "C" void solve(const float* input, float* output, int N) {
     int blocks = (N + threads - 1) / threads;
     float *sum;
     cudaMalloc((void**)&sum, sizeof(float));
-    cudaMemset(&sum, 0, 1);
+    cudaMemset(sum, 0, sizeof(float));
     array_abs_sum<<<blocks, threads>>>(input, sum, N);
     l1_normalize_kernel<<<blocks, threads>>>(input, output, sum, N);
     cudaDeviceSynchronize();
