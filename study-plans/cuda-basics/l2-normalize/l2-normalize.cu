@@ -21,7 +21,7 @@ __global__ void reduce_sq_sum(const float* input, float* sumv, int N) {
     }
 
     if (tid == 0) {
-        sumv[0] = sqrt(shm[0]);
+        sumv[0] = rsqrtf(shm[0]);
     }
 }
 
@@ -29,7 +29,7 @@ __global__ void divide_by_sqrt(const float* input, float* output, const float* s
     int gid = blockIdx.x * blockDim.x + threadIdx.x;
 
     if (gid < N) {
-        output[gid] = input[gid] / sumv[0];
+        output[gid] = input[gid] * sumv[0];
     }
 }
 
