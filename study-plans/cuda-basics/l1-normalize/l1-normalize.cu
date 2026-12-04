@@ -10,6 +10,8 @@ __global__ void array_abs_sum(const float* input, float* output, int N) {
 
     if (gid < N) {
         shm[tid] = fabsf(input[gid]);
+    } else {
+        shm[tid] = 0.0;
     }
     __syncthreads();
 
