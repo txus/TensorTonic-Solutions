@@ -3,8 +3,8 @@
 #define TILE_DIM 16
 
 __global__ void tiled_matmul_kernel(const float* A, const float* B, float* C, int M, int N, int K) {
-    __shared__ float shmA[TILE_DIM][TILE_DIM];
-    __shared__ float shmB[TILE_DIM][TILE_DIM];
+    __shared__ float shmA[TILE_DIM][TILE_DIM+1];
+    __shared__ float shmB[TILE_DIM][TILE_DIM+1];
 
     int ty = threadIdx.y;
     int tx = threadIdx.x;
