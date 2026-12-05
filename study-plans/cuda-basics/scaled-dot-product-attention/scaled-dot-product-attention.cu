@@ -98,16 +98,37 @@ __global__ void softmax_rows_kernel(float* scores, int N) {
 }
 
 __global__ void av_kernel(const float* attn, const float* V, float* output, int N, int D) {
+    __shared__ float shmA[TM][TK];
+    __shared__ float shmV[TM][TK];
+    
     int y = blockIdx.y * blockDim.y + threadIdx.y;
     int x = blockIdx.x * blockDim.x + threadIdx.x;
 
-    float value = 0.0;
-    
-    // attn is NxN, V is NxD, output is NxD
-    for (int n = 0; n < N; ++n) {
-        value += attn[y * N + n] * V[n * D + x];
-    }
+    int tiles = (N + TK-1) / TK;
 
+    float value = 0.0;
+
+    for (int t = 0; t < tiles; ++t) {
+        int aCol = t * TK + threadIdx.x;
+        int vRow = t * TK + threadIdx.y;
+        if (y < N && aCol < N) {
+            shmA[threadIdx.y][threadIdx.x] = attn[y * N + aCol];
+        } else {
+            shmA[threadIdx.y][threadIdx.x] = 0.0;
+        }
+        if (vRow < N && x < D) {
+            shmV[threadIdx.y][threadIdx.x] = V[vRow * D + x];
+        } else {
+            shmV[threadIdx.y][threadIdx.x] = 0.0;
+        }
+        __syncthreads();
+
+        for (int k = 0; k < TK; ++k) {
+            value += shmA[threadIdx.y][k] * shmV[k][threadIdx.x];
+        }
+        __syncthreads();
+    }
+    
     if (y < N && x < D) {
         output[y * D + x] = value;
     }
