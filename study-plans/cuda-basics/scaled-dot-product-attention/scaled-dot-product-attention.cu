@@ -2,19 +2,46 @@
 #include <math.h>
 #include <float.h>
 
+constexpr int TM = 16;
+constexpr int TN = 16;
+constexpr int TK = 16;
+
 constexpr int BLOCK_SIZE = 256;
 
 __global__ void scores_kernel(const float* Q, const float* K, float* scores, int N, int D) {
+    __shared__ float shmQ[TM][TK];
+    __shared__ float shmK[TM][TK];
+    
     int y = blockIdx.y * blockDim.y + threadIdx.y;
     int x = blockIdx.x * blockDim.x + threadIdx.x;
+
+    int tiles = (D + TK-1) / TK;
+
+    float score = 0.0;
+
+    for (int t = 0; t < tiles; ++t) {
+        int qCol = t * TK + threadIdx.x;
+        int kRow = t * TK + threadIdx.y;
+        if (y < N && qCol < D) {
+            shmQ[threadIdx.y][threadIdx.x] = Q[y * D + qCol];
+        } else {
+            shmQ[threadIdx.y][threadIdx.x] = 0.0;
+        }
+        if (kRow < D && x < N) {
+            // load from gmem onto shared transposed
+            shmK[threadIdx.y][threadIdx.x] = K[x * D + kRow];
+        } else {
+            shmK[threadIdx.y][threadIdx.x] = 0.0;
+        }
+        __syncthreads();
+
+        for (int k = 0; k < TK; ++k) {
+            score += shmQ[threadIdx.y][k] * shmK[k][threadIdx.x];
+        }
+        __syncthreads();
+    }
     
     if (y < N && x < N) {
-        float score = 0.0;
-    
-        for (int d = 0; d < D; ++d) {
-            score += Q[y * D + d] * K[x * D + d];
-        }
-    
         scores[y * N + x] = score / sqrtf(D);
     }
 }
