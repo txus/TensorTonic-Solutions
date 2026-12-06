@@ -25,28 +25,36 @@ def matmul_autotune_kernel(
 
     offs_am = pidm * BLOCK_M + tl.arange(0, BLOCK_M)
     offs_bn = pidn * BLOCK_N + tl.arange(0, BLOCK_N)
-    offs_k = tl.arange(0, BLOCK_K)
-
-    a_ptrs = a_ptr + offs_am[:, None] * stride_am + offs_k[None, :] * stride_ak
-    b_ptrs = b_ptr + offs_k[:, None] * stride_bk + offs_bn[None, :] * stride_bn
+    mask_am = offs_am < M
+    mask_bn = offs_bn < N
 
     acc = tl.zeros((BLOCK_M, BLOCK_N), dtype=tl.float32)
 
-    for k in range(0, tl.cdiv(K, BLOCK_K)):
-        a_mask = (offs_am[:, None] < M) & (offs_k[None, :] < K - k * BLOCK_K)
-        b_mask = (offs_k[:, None] < K - k * BLOCK_K) & (offs_bn[None, :] < N)
-        a = tl.load(a_ptrs, mask=a_mask, other=0.0)
-        b = tl.load(b_ptrs, mask=b_mask, other=0.0)
+    for pidk in range(0, tl.cdiv(K, BLOCK_K)):
+        offs_ak = pidk * BLOCK_K + tl.arange(0, BLOCK_K)
+        mask_ak = offs_ak < K
+        mask_a = mask_am[:, None] & mask_ak[None, :]
+
+        offs_bk = pidk * BLOCK_K + tl.arange(0, BLOCK_K)
+        mask_bk = offs_bk < K
+        mask_b = mask_bk[:, None] & mask_bn[None, :]
+        
+        a_ptrs = a_ptr + offs_am[:, None] * stride_am + offs_ak[None, :] * stride_ak
+        a = tl.load(a_ptrs, mask=mask_a, other=0.0)
+
+        b_ptrs = b_ptr + offs_bk[:, None] * stride_bk + offs_bn[None, :] * stride_bn
+        b = tl.load(b_ptrs, mask=mask_b, other=0.0)
 
         acc = tl.dot(a, b, acc, input_precision="ieee")
-        a_ptrs += BLOCK_K * stride_ak
-        b_ptrs += BLOCK_K * stride_bk
 
     offs_cm = pidm * BLOCK_M + tl.arange(0, BLOCK_M)
     offs_cn = pidn * BLOCK_N + tl.arange(0, BLOCK_N)
+    mask_cm = offs_am < M
+    mask_cn = offs_bn < N
+    mask_c = mask_cm[:, None] & mask_cn[None, :]
+    
     c_ptrs = c_ptr + offs_cm[:, None] * stride_cm + offs_cn[None, :] * stride_cn
-    c_mask = (offs_cm[:, None] < M) & (offs_cn[None, :] < N)
-    tl.store(c_ptrs, acc, mask=c_mask)
+    tl.store(c_ptrs, acc, mask=mask_c)
 
 def solve(A: torch.Tensor, B: torch.Tensor, out: torch.Tensor) -> None:
     """Launch the autotuned matmul kernel: out = A @ B."""
